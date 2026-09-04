@@ -2,12 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="theme-color" content="#1e3a8a"/>
 <title>JV Apartment Manager — Jyostna Villa</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 :root{
   --primary:#2563EB;--primary-dark:#1d4ed8;--success:#16A34A;--warning:#D97706;
@@ -127,13 +132,28 @@ table.jv-table tr.row-success td{background:#f0fdf4;}
 .due-credit{color:var(--primary);font-weight:600;}
 /* ── MOBILE ── */
 .hamburger{display:none;background:none;border:none;font-size:20px;cursor:pointer;padding:4px;}
+/* Mobile bottom nav */
+.mobile-bottom-nav{display:none;position:fixed;bottom:0;left:0;right:0;background:#1e293b;border-top:1px solid rgba(255,255,255,.1);z-index:200;padding-bottom:env(safe-area-inset-bottom);}
+.mobile-bottom-nav .mbn-items{display:flex;justify-content:space-around;padding:6px 0;}
+.mbn-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;color:#94a3b8;font-size:10px;font-weight:500;cursor:pointer;border:none;background:none;min-width:52px;border-radius:8px;transition:all .2s;}
+.mbn-item.active{color:#fff;background:rgba(37,99,235,.4);}
+.mbn-item .mbn-icon{font-size:18px;line-height:1;}
 @media(max-width:768px){
   .sidebar{transform:translateX(-100%);}
   .sidebar.open{transform:translateX(0);}
-  .main-content{margin-left:0;}
+  .main-content{margin-left:0;padding-bottom:72px;}
   .hamburger{display:block;}
   .heatmap-wrap{flex-direction:column;}
   .kpi-grid{grid-template-columns:1fr 1fr!important;}
+  .mobile-bottom-nav{display:block;}
+  .topbar{padding:10px 16px;}
+  /* Larger touch targets on mobile */
+  .btn{min-height:38px;}
+  .btn-sm{min-height:32px;padding:6px 12px;}
+  table.jv-table th,table.jv-table td{padding:8px 8px;font-size:12px;}
+  .modal-box{max-width:100%;margin:8px;border-radius:12px;}
+  /* Safe area for iPhone X+ */
+  body{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);}
 }
 /* ── PRINT ── */
 @media print{
@@ -176,17 +196,10 @@ select.form-select option[disabled]{color:#aaa;}
     <div class="login-logo">🏢</div>
     <h1>Jyostna Villa</h1>
     <p>Apartment Owners Association<br/>Management Portal</p>
-    <div id="googleSignInBtn" style="display:flex;justify-content:center;margin-bottom:16px;"></div>
+    <div id="googleSignInBtn" style="display:flex;justify-content:center;margin-bottom:16px;min-height:44px;"></div>
     <p style="font-size:11px;color:var(--muted);">Sign in with your Google account.<br/>Access is role-based — contact admin for permissions.</p>
-    <div id="loginError" style="display:none;color:var(--danger);font-size:12px;margin-top:10px;"></div>
-    <!-- Demo bypass for local use without OAuth -->
-    <hr style="margin:16px 0;border-color:#eee;"/>
-    <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">Local / Demo Mode (no Google setup required)</p>
-    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-      <button class="btn btn-primary btn-sm" onclick="demoLogin('admin')">🔑 Login as Admin</button>
-      <button class="btn btn-outline btn-sm" onclick="demoLogin('treasurer')">💼 Treasurer</button>
-      <button class="btn btn-outline btn-sm" onclick="demoLogin('owner')">🏠 Owner (B-304)</button>
-    </div>
+    <div id="loginError" style="display:none;color:var(--danger);font-size:12px;margin-top:10px;padding:8px;background:#fee2e2;border-radius:8px;"></div>
+    <div id="loginLoading" style="display:none;color:var(--muted);font-size:12px;margin-top:10px;">⏳ Signing in…</div>
   </div>
 </div>
 
@@ -202,10 +215,10 @@ select.form-select option[disabled]{color:#aaa;}
     </div>
     <div style="flex:1;overflow-y:auto;padding:8px 0;">
       <a class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')"><span class="icon">🏠</span>Dashboard</a>
-      <a class="nav-item admin-only treasurer-ok" data-page="payments" onclick="navigate('payments')"><span class="icon">💰</span>Payment Collection</a>
+      <a class="nav-item admin-only treasurer-ok superuser-ok" data-page="payments" onclick="navigate('payments')"><span class="icon">💰</span>Payment Collection</a>
       <a class="nav-item admin-only treasurer-ok" data-page="reconciliation" onclick="navigate('reconciliation')"><span class="icon">🏦</span>Bank Reconciliation</a>
       <a class="nav-item" data-page="ledgers" onclick="navigate('ledgers')"><span class="icon">📋</span>Owner Ledgers</a>
-      <a class="nav-item admin-only treasurer-ok" data-page="reports" onclick="navigate('reports')"><span class="icon">📊</span>Reports</a>
+      <a class="nav-item admin-only treasurer-ok superuser-ok" data-page="reports" onclick="navigate('reports')"><span class="icon">📊</span>Reports</a>
       <a class="nav-item admin-only treasurer-ok" data-page="expenses" onclick="navigate('expenses')"><span class="icon">💸</span>Expense Tracker</a>
       <a class="nav-item admin-only treasurer-ok" data-page="communications" onclick="navigate('communications')"><span class="icon">📨</span>Communications</a>
       <a class="nav-item admin-only" data-page="settings" onclick="navigate('settings')"><span class="icon">⚙️</span>Settings & Admin</a>
@@ -244,6 +257,18 @@ select.form-select option[disabled]{color:#aaa;}
   </div>
 </div>
 
+<!-- ══════════════════ MOBILE BOTTOM NAV ══════════════════ -->
+<nav class="mobile-bottom-nav" id="mobileBottomNav">
+  <div class="mbn-items">
+    <button class="mbn-item active" id="mbn-dashboard" onclick="navigate('dashboard')"><span class="mbn-icon">🏠</span>Home</button>
+    <button class="mbn-item mbn-admin-ok" id="mbn-payments" onclick="navigate('payments')"><span class="mbn-icon">💰</span>Payments</button>
+    <button class="mbn-item" id="mbn-ledgers" onclick="navigate('ledgers')"><span class="mbn-icon">📋</span>Ledgers</button>
+    <button class="mbn-item mbn-admin-ok" id="mbn-reports" onclick="navigate('reports')"><span class="mbn-icon">📊</span>Reports</button>
+    <button class="mbn-item mbn-admin-ok" id="mbn-communications" onclick="navigate('communications')"><span class="mbn-icon">📨</span>Comms</button>
+    <button class="mbn-item mbn-admin-only" id="mbn-settings" onclick="navigate('settings')"><span class="mbn-icon">⚙️</span>Settings</button>
+  </div>
+</nav>
+
 <!-- ══════════════════ TOAST CONTAINER ══════════════════ -->
 <div id="toastContainer"></div>
 
@@ -264,6 +289,9 @@ select.form-select option[disabled]{color:#aaa;}
 // ═══════════════════════════════════════════════════════
 // SECTION A: CONFIGURATION & CONSTANTS
 // ═══════════════════════════════════════════════════════
+const GOOGLE_CLIENT_ID = '277573424104-vvofinv5fpatbc3fmttc76lltjmt2pp6.apps.googleusercontent.com';
+const MASTER_ADMIN_EMAIL = 'anup.patri@gmail.com';
+
 const DEFAULT_CONFIG = {
   societyName: 'Jyostna Villa Apartment Owners Association',
   address: 'Jyostna Villa, Bhubaneswar, Odisha',
@@ -273,19 +301,22 @@ const DEFAULT_CONFIG = {
   mmcAmount: 500,
   interestRate: 1.5,
   dueDay: 5,
-  adminEmail: 'panda.asima@gmail.com',
-  googleClientId: '',
-  emailjsServiceId: '',
-  emailjsTemplateReceipt: 'receipt_template',
-  emailjsTemplateDispute: 'dispute_template',
-  emailjsTemplateInvoice: 'invoice_template',
-  emailjsTemplateReminder: 'reminder_template',
-  emailjsPublicKey: '',
-  whatsappApiKey: '',
+  adminEmail: MASTER_ADMIN_EMAIL,
+  googleClientId: GOOGLE_CLIENT_ID,
   societyUpi: 'jvaoa@canara',
   adminMobile: '',
   lastBackup: null
 };
+
+// XLSX file names to auto-load (order matters — owner data first)
+const XLSX_FILES = [
+  { name:'0_Owner_Data.xlsx',        type:'owners'    },
+  { name:'1_Collection June_Till Date_2026.xlsx', type:'payments' },
+  { name:'A_Master Ledger_2026_Anup.xlsx', type:'ledger', block:'A' },
+  { name:'B_Master Ledger_2026_Anup.xlsx', type:'ledger', block:'B' },
+  { name:'C_Master Ledger_2026_Anup.xlsx', type:'ledger', block:'C' },
+  { name:'D_Master Ledger_2026_Anup.xlsx', type:'ledger', block:'D' }
+];
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -472,10 +503,23 @@ function initializeData(){
     DB.set('jv_receipts', []);
     DB.set('jv_comm_log', []);
     DB.setObj('jv_roles', {
-      'panda.asima@gmail.com': {role:'admin', flatId:'B-304', name:'Anup Patri', lastLogin: new Date().toISOString()}
+      [MASTER_ADMIN_EMAIL]: {role:'admin', flatId:'B-304', name:'Anup Patri', lastLogin: null}
     });
     localStorage.setItem('jv_initialized','1');
   }
+  // Always ensure master admin exists and is admin (cannot be changed)
+  ensureMasterAdmin();
+}
+
+function ensureMasterAdmin(){
+  const roles = getRoles();
+  roles[MASTER_ADMIN_EMAIL] = {
+    ...roles[MASTER_ADMIN_EMAIL],
+    role: 'admin',
+    flatId: roles[MASTER_ADMIN_EMAIL]?.flatId || 'B-304',
+    name: roles[MASTER_ADMIN_EMAIL]?.name || 'Anup Patri'
+  };
+  saveRoles(roles);
 }
 
 const SEED_HISTORICAL_PAYMENTS = [
@@ -587,22 +631,22 @@ const SEED_EXPENSES = [
 // ═══════════════════════════════════════════════════════
 let currentSession = null;
 
-function demoLogin(role){
-  const sessions = {
-    admin: {email:'panda.asima@gmail.com',name:'Anup Patri (Admin)',picture:'',role:'admin',flatId:'B-304'},
-    treasurer: {email:'chinmay@gmail.com',name:'Chinmay (Treasurer)',picture:'',role:'treasurer',flatId:''},
-    owner: {email:'owner.b304@gmail.com',name:'Asima Panda',picture:'',role:'owner',flatId:'B-304'}
-  };
-  const session = sessions[role];
-  sessionStorage.setItem('jv_session', JSON.stringify(session));
-  startApp(session);
-}
+// Roles: admin > superuser > treasurer > owner
+// admin: full access, anup.patri@gmail.com is always admin
+// superuser: view all records, no export
+// treasurer: payment + reports + communications
+// owner: own flat only
 
 function logout(){
+  if(window.google && window.google.accounts) {
+    try{ google.accounts.id.disableAutoSelect(); }catch(e){}
+  }
   sessionStorage.removeItem('jv_session');
   currentSession = null;
   document.getElementById('appShell').style.display='none';
   document.getElementById('loginPage').style.display='flex';
+  // Re-render Google sign-in button
+  setTimeout(initGoogleAuth, 100);
 }
 
 function startApp(session){
@@ -618,23 +662,51 @@ function startApp(session){
   else { av.textContent = session.name.charAt(0).toUpperCase(); }
 
   // Show/hide nav items by role
+  const isAdmin    = session.role==='admin';
+  const isTreasurer= session.role==='treasurer';
+  const isSuperuser= session.role==='superuser';
+  const canSeeAdmin= isAdmin || isTreasurer;
+  const canSeeSuperuser = isSuperuser;
+
   document.querySelectorAll('.admin-only').forEach(el=>{
-    el.style.display = (session.role==='admin'||session.role==='treasurer') ? 'flex' : 'none';
+    el.style.display = canSeeAdmin ? 'flex' : 'none';
   });
   document.querySelectorAll('.admin-only.treasurer-ok').forEach(el=>{
-    el.style.display = (session.role==='admin'||session.role==='treasurer') ? 'flex' : 'none';
+    el.style.display = canSeeAdmin ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.admin-only.treasurer-ok.superuser-ok').forEach(el=>{
+    el.style.display = (canSeeAdmin || canSeeSuperuser) ? 'flex' : 'none';
   });
   document.querySelectorAll('[data-page="settings"]').forEach(el=>{
-    el.style.display = session.role==='admin' ? 'flex' : 'none';
+    el.style.display = isAdmin ? 'flex' : 'none';
   });
+
+  // Mobile bottom nav visibility
+  updateMobileNav(session);
 
   // Topbar date
   document.getElementById('topbarDate').textContent = formatDate(new Date().toISOString().split('T')[0]);
 
-  // Backup warning
-  checkBackupWarning();
+  // Backup warning (admin only)
+  if(isAdmin) checkBackupWarning();
+
+  // Auto-load XLSX files on start
+  autoLoadXlsxFiles();
 
   navigate('dashboard');
+}
+
+function updateMobileNav(session){
+  const isAdmin    = session.role==='admin';
+  const isTreasurer= session.role==='treasurer';
+  const isSuperuser= session.role==='superuser';
+  const canAdmin   = isAdmin || isTreasurer;
+  document.querySelectorAll('.mbn-admin-ok').forEach(el=>{
+    el.style.display = (canAdmin||isSuperuser) ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.mbn-admin-only').forEach(el=>{
+    el.style.display = isAdmin ? 'flex' : 'none';
+  });
 }
 
 function checkBackupWarning(){
@@ -651,12 +723,11 @@ function checkBackupWarning(){
   }
 }
 
-// Init Google Sign-In (if Client ID configured)
+// Init Google Sign-In — always uses the hardcoded client ID
 function initGoogleAuth(){
-  const cfg = getConfig();
-  if(!cfg.googleClientId || !window.google) return;
+  if(!window.google) { setTimeout(initGoogleAuth,500); return; }
   google.accounts.id.initialize({
-    client_id: cfg.googleClientId,
+    client_id: GOOGLE_CLIENT_ID,
     callback: handleGoogleCallback,
     auto_select: false,
     cancel_on_tap_outside: true
@@ -664,13 +735,33 @@ function initGoogleAuth(){
   google.accounts.id.renderButton(document.getElementById('googleSignInBtn'),{
     theme:'outline', size:'large', text:'continue_with', shape:'rectangular', width:280
   });
+  // One-tap prompt
+  google.accounts.id.prompt();
 }
 
 function handleGoogleCallback(response){
+  document.getElementById('loginLoading').style.display='block';
+  document.getElementById('loginError').style.display='none';
   try{
     const payload = parseJwt(response.credential);
     const roles = getRoles();
-    const userRole = roles[payload.email] || {role:'owner', flatId:''};
+
+    // Master admin override — anup.patri@gmail.com always gets admin
+    let userRole;
+    if(payload.email === MASTER_ADMIN_EMAIL){
+      userRole = { role:'admin', flatId:'B-304', name:'Anup Patri' };
+    } else {
+      userRole = roles[payload.email];
+      if(!userRole){
+        // Unknown user: show error, deny access
+        document.getElementById('loginLoading').style.display='none';
+        document.getElementById('loginError').style.display='block';
+        document.getElementById('loginError').textContent=
+          `Access denied. Your account (${payload.email}) is not registered. Contact admin: ${MASTER_ADMIN_EMAIL}`;
+        return;
+      }
+    }
+
     const session = {
       email: payload.email, name: payload.name, picture: payload.picture,
       role: userRole.role, flatId: userRole.flatId
@@ -679,8 +770,10 @@ function handleGoogleCallback(response){
     // Update last login
     roles[payload.email] = {...userRole, name:payload.name, lastLogin:new Date().toISOString()};
     saveRoles(roles);
+    document.getElementById('loginLoading').style.display='none';
     startApp(session);
   }catch(e){
+    document.getElementById('loginLoading').style.display='none';
     document.getElementById('loginError').style.display='block';
     document.getElementById('loginError').textContent='Login failed. Please try again.';
   }
@@ -689,6 +782,183 @@ function handleGoogleCallback(response){
 function parseJwt(token){
   const b64=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
   return JSON.parse(atob(b64));
+}
+
+// ─── XLSX AUTO-LOAD ────────────────────────────────────
+// Attempts to fetch XLSX files from same origin. Works when served via HTTP.
+// Falls back gracefully when files not accessible (file:// protocol).
+async function autoLoadXlsxFiles(){
+  if(DB.get('jv_xlsx_loaded').length > 0) return; // already loaded
+  const results = await tryLoadXlsxFiles();
+  if(results.loaded > 0){
+    DB.set('jv_xlsx_loaded',[{loadedAt:new Date().toISOString(),count:results.loaded}]);
+    showToast(`✅ Auto-loaded ${results.loaded} XLSX file(s) — data refreshed.`,'success',5000);
+  }
+}
+
+async function tryLoadXlsxFiles(){
+  let loaded = 0;
+  for(const fileSpec of XLSX_FILES){
+    try{
+      const resp = await fetch(fileSpec.name, {cache:'no-cache'});
+      if(!resp.ok) continue;
+      const ab = await resp.arrayBuffer();
+      processXlsxBuffer(ab, fileSpec);
+      loaded++;
+    }catch(e){ /* file not accessible — skip */ }
+  }
+  return {loaded};
+}
+
+function processXlsxBuffer(buffer, fileSpec){
+  try{
+    const wb = XLSX.read(buffer, {type:'array', cellDates:true});
+    if(fileSpec.type === 'owners'){
+      processOwnerDataXlsx(wb);
+    } else if(fileSpec.type === 'payments'){
+      processCollectionXlsx(wb, fileSpec);
+    } else if(fileSpec.type === 'ledger'){
+      processLedgerXlsx(wb, fileSpec);
+    }
+  }catch(e){ console.warn('XLSX parse error for '+fileSpec.name, e); }
+}
+
+function processOwnerDataXlsx(wb){
+  const sheetName = wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {defval:''});
+  if(!rows.length) return;
+  const flats = getFlats();
+  let updated = 0;
+  rows.forEach(row=>{
+    const flatId = (row['Flat No']||row['flat_no']||row['Flat']||'').toString().trim().toUpperCase();
+    if(!flatId) return;
+    const idx = flats.findIndex(f=>f.id===flatId);
+    if(idx<0) return;
+    if(row['Owner Name']||row['owner_name']) flats[idx].ownerName = (row['Owner Name']||row['owner_name']).toString().trim();
+    if(row['Mobile']||row['mobile']) flats[idx].mobile = (row['Mobile']||row['mobile']).toString().trim();
+    if(row['Email']||row['email']) flats[idx].email = (row['Email']||row['email']).toString().trim();
+    if(row['WhatsApp']||row['whatsapp']) flats[idx].whatsapp = (row['WhatsApp']||row['whatsapp']).toString().trim();
+    if(row['Role']||row['role']){ // role column in owner data
+      const role = (row['Role']||row['role']).toString().trim().toLowerCase();
+      const roles = getRoles();
+      const email = flats[idx].email;
+      if(email && role && !roles[email]){
+        const flatRef = flats[idx].id;
+        const mapped = role==='admin'?'admin': role==='superuser'?'superuser': role==='treasurer'?'treasurer': 'owner';
+        if(email !== MASTER_ADMIN_EMAIL) { // never override master admin
+          roles[email] = {role:mapped, flatId:flatRef, name:flats[idx].ownerName, lastLogin:null};
+          saveRoles(roles);
+        }
+      }
+    }
+    updated++;
+  });
+  saveFlats(flats);
+}
+
+function processCollectionXlsx(wb, fileSpec){
+  const payments = getPayments();
+  const existingRefs = new Set(payments.map(p=>p.transactionRef));
+  let added = 0;
+  wb.SheetNames.forEach(shName=>{
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[shName], {defval:''});
+    rows.forEach(row=>{
+      const flatId  = (row['Flat No']||row['flat_no']||row['Flat']||'').toString().trim().toUpperCase();
+      const amtRaw  = row['Amount']||row['amount']||0;
+      const amount  = parseInt(String(amtRaw).replace(/[^0-9]/g,''))||0;
+      const dateRaw = row['Date']||row['date']||'';
+      const ref     = (row['Ref']||row['TxnRef']||row['Reference']||row['Transaction Ref']||'').toString().trim();
+      if(!flatId||amount<=0) return;
+      if(ref && existingRefs.has(ref)) return; // skip duplicates
+      const dateStr = parseXlsxDate(dateRaw);
+      const newPay = {
+        id: genId('PAY'), date:dateStr, flatId, ownerName: row['Owner']||row['owner_name']||'',
+        amount,
+        breakdown:{
+          mmc:    parseInt(row['MMC']||row['mmc']||0)||0,
+          development: parseInt(row['Development']||row['dev']||0)||0,
+          lift:   parseInt(row['Lift']||row['lift']||0)||0,
+          lateFee:parseInt(row['Late Fee']||row['late_fee']||0)||0,
+          waterReconnection:0, noc:0,
+          other:  parseInt(row['Other']||row['other']||0)||0
+        },
+        transactionSource: (row['Mode']||row['mode']||row['Source']||'UPI').toString().trim(),
+        transactionRef: ref,
+        bankTxnDate:'', bankDescription:'', bankChequeRef:'', bankDeposit:amount,
+        auditStatus:'pending', receiptId:null, receiptSentAt:null,
+        notes: (row['Notes']||row['notes']||'').toString().trim(),
+        createdBy:'xlsx-import', createdAt:new Date().toISOString()
+      };
+      // Fix breakdown sum if needed
+      const bdSum = Object.values(newPay.breakdown).reduce((s,v)=>s+v,0);
+      if(bdSum===0) newPay.breakdown.mmc = Math.min(amount,500), newPay.breakdown.other = Math.max(0,amount-500);
+      payments.push(newPay);
+      existingRefs.add(ref||newPay.id);
+      added++;
+    });
+  });
+  if(added>0) savePayments(payments);
+}
+
+function processLedgerXlsx(wb, fileSpec){
+  const sheetName = wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {defval:''});
+  const flats = getFlats();
+  rows.forEach(row=>{
+    const flatId = (row['Flat No']||row['flat_no']||row['Flat']||'').toString().trim().toUpperCase();
+    if(!flatId) return;
+    const idx = flats.findIndex(f=>f.id===flatId);
+    if(idx<0) return;
+    if(row['Opening Balance']!==undefined) flats[idx].openingBalance = parseFloat(row['Opening Balance'])||flats[idx].openingBalance;
+    if(row['Interest']!==undefined) flats[idx].interestAccrued = parseFloat(row['Interest'])||0;
+    if(row['Total Due']!==undefined) flats[idx].totalDue = parseFloat(row['Total Due'])||flats[idx].totalDue;
+  });
+  saveFlats(flats);
+}
+
+function parseXlsxDate(raw){
+  if(!raw) return todayStr();
+  if(raw instanceof Date) return raw.toISOString().split('T')[0];
+  const s = String(raw).trim();
+  // DD-Mon-YYYY or DD/MM/YYYY
+  const m1 = s.match(/^(\d{1,2})[-/](\w+)[-/](\d{4})$/);
+  if(m1){
+    const months={'jan':'01','feb':'02','mar':'03','apr':'04','may':'05','jun':'06','jul':'07','aug':'08','sep':'09','oct':'10','nov':'11','dec':'12'};
+    const mo = months[(m1[2].substring(0,3).toLowerCase())] || m1[2].padStart(2,'0');
+    return `${m1[3]}-${mo}-${m1[1].padStart(2,'0')}`;
+  }
+  // Excel serial number
+  if(!isNaN(s)){
+    const d = XLSX.SSF.parse_date_code(parseInt(s));
+    if(d) return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;
+  }
+  try{ return new Date(s).toISOString().split('T')[0]; }catch(e){ return todayStr(); }
+}
+
+// Manual load trigger — used from Settings page
+async function manualLoadXlsxFiles(){
+  const results = await tryLoadXlsxFiles();
+  if(results.loaded>0){
+    DB.set('jv_xlsx_loaded',[{loadedAt:new Date().toISOString(),count:results.loaded}]);
+    showToast(`✅ Reloaded ${results.loaded} XLSX file(s) — data updated.`,'success',5000);
+  } else {
+    showToast('⚠️ No XLSX files found on server. Use manual file upload below.','warning',5000);
+  }
+}
+
+// Manual individual file upload
+function handleManualXlsxUpload(input, fileSpec){
+  const file = input.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try{
+      processXlsxBuffer(e.target.result, fileSpec);
+      showToast(`✅ Loaded ${fileSpec.name} (${fileSpec.type})`, 'success');
+      DB.set('jv_xlsx_loaded',[{loadedAt:new Date().toISOString(),count:1}]);
+    }catch(err){ showToast('Error reading file: '+err.message,'error'); }
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -704,10 +974,17 @@ const PAGE_TITLES = {
 function navigate(page){
   // Role guard
   if(!currentSession) return;
+  const role = currentSession.role;
   const ownerPages = ['dashboard','ledgers'];
-  if(currentSession.role==='owner' && !ownerPages.includes(page)){ showToast('Access denied','error'); return; }
+  const superuserPages = ['dashboard','ledgers','payments','reports'];
+  if(role==='owner' && !ownerPages.includes(page)){ showToast('Access denied','error'); return; }
+  if(role==='superuser' && !superuserPages.includes(page)){ showToast('Access restricted for your role','error'); return; }
 
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active', el.dataset.page===page));
+  // Update mobile bottom nav active state
+  document.querySelectorAll('.mbn-item').forEach(el=>{
+    el.classList.toggle('active', el.id===`mbn-${page}`);
+  });
   document.getElementById('topbarTitle').textContent = PAGE_TITLES[page]||page;
   document.getElementById('pageContent').innerHTML = '<div style="text-align:center;padding:60px;color:var(--muted);">Loading...</div>';
   // Close sidebar on mobile
@@ -773,13 +1050,24 @@ function dueRowClass(amt){
 }
 
 function exportCSV(rows, headers, filename){
+  // Superusers cannot export data
+  if(currentSession && currentSession.role==='superuser'){
+    showToast('Export is restricted for your role. Contact admin.','error'); return;
+  }
   const esc=v=>`"${String(v||'').replace(/"/g,'""')}"`;
   const lines=[headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))];
   const blob=new Blob([lines.join('\n')],{type:'text/csv'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click();
 }
 
+function canExport(){
+  return !currentSession || currentSession.role !== 'superuser';
+}
+
 function exportBackup(){
+  if(currentSession && currentSession.role==='superuser'){
+    showToast('Backup export is restricted for your role.','error'); return;
+  }
   const data={flats:getFlats(),payments:getPayments(),expenses:getExpenses(),
     bankStatements:getBankStatements(),receipts:getReceipts(),
     roles:getRoles(),config:getConfig(),commLog:getCommLog(),
@@ -2564,24 +2852,41 @@ function sendReceiptFromPayment(paymentId){
   const paid=getPayments().filter(x=>x.flatId===p.flatId).reduce((s,x)=>s+x.amount,0);
   const balDue=Math.max(0,(flat.totalDue||0)-paid);
 
-  if(!cfg.emailjsPublicKey||!cfg.emailjsServiceId){ showToast('EmailJS not configured. Go to Settings → EmailJS Setup.','warning',5000); return; }
-  emailjs.init(cfg.emailjsPublicKey);
-  emailjs.send(cfg.emailjsServiceId, cfg.emailjsTemplateReceipt, {
-    to_email: flat.email, to_name: flat.ownerName,
-    flat_id: p.flatId, receipt_no: rcptNo,
-    amount: rupees(p.amount), mmc: rupees(p.breakdown?.mmc||0),
-    development: rupees(p.breakdown?.development||0),
-    lift: rupees(p.breakdown?.lift||0), noc: rupees(p.breakdown?.noc||0),
-    other: rupees(p.breakdown?.other||0), payment_date: formatDate(p.date),
-    balance_due: rupees(balDue), month: monthLabel(p.date)
-  }).then(()=>{
-    // Update payment
-    const payments=getPayments(); const idx=payments.findIndex(x=>x.id===paymentId);
-    if(idx>=0){ payments[idx].auditStatus='receipt_sent'; payments[idx].receiptId=rcptNo; payments[idx].receiptSentAt=new Date().toISOString(); savePayments(payments); }
-    // Log communication
-    logComm({type:'receipt',flatId:p.flatId,ownerName:p.ownerName,email:flat.email,subject:`Receipt ${rcptNo}`,status:'sent'});
-    showToast(`Receipt ${rcptNo} sent to ${flat.email}`,'success');
-  }).catch(err=>{ showToast('Failed to send email: '+err.text,'error'); });
+  // Use local email client via mailto:
+  const subject = encodeURIComponent(`Payment Receipt ${rcptNo} – Flat ${p.flatId} – Jyostna Villa`);
+  const bd = p.breakdown||{};
+  const bodyText = [
+    `Dear ${flat.ownerName},`,
+    ``,
+    `PAYMENT RECEIPT — ${rcptNo}`,
+    `Date: ${formatDate(p.date)}`,
+    `Flat: ${p.flatId}`,
+    `Amount Received: ${rupees(p.amount)}`,
+    ``,
+    `Breakdown:`,
+    `  MMC: ${rupees(bd.mmc||0)}`,
+    `  Development: ${rupees(bd.development||0)}`,
+    `  Lift: ${rupees(bd.lift||0)}`,
+    `  Late Fee: ${rupees(bd.lateFee||0)}`,
+    `  Other: ${rupees(bd.other||0)}`,
+    ``,
+    `Transaction Mode: ${p.transactionSource}`,
+    `Transaction Ref: ${p.transactionRef||'N/A'}`,
+    ``,
+    `Outstanding Balance: ${rupees(balDue)}`,
+    ``,
+    `This is a computer-generated receipt.`,
+    `Regards, JV Apartment Management`,
+    `${cfg.adminEmail}`
+  ].join('\n');
+
+  window.location.href = `mailto:${flat.email}?subject=${subject}&body=${encodeURIComponent(bodyText)}`;
+
+  // Update payment status
+  const payments=getPayments(); const idx=payments.findIndex(x=>x.id===paymentId);
+  if(idx>=0){ payments[idx].auditStatus='receipt_sent'; payments[idx].receiptId=rcptNo; payments[idx].receiptSentAt=new Date().toISOString(); savePayments(payments); }
+  logComm({type:'receipt',flatId:p.flatId,ownerName:p.ownerName,email:flat.email,subject:`Receipt ${rcptNo}`,status:'opened'});
+  showToast(`Email client opened for ${flat.email} (Receipt ${rcptNo})`,'success');
 }
 
 function printReceipt(paymentId){ previewReceipt(paymentId); setTimeout(()=>window.print(),500); }
@@ -2693,44 +2998,43 @@ function previewInvoiceList(){
 
 function sendAllInvoices(){
   const cfg=getConfig();
-  if(!cfg.emailjsPublicKey||!cfg.emailjsServiceId){ showToast('EmailJS not configured. Go to Settings.','warning'); return; }
-  emailjs.init(cfg.emailjsPublicKey);
   const month=document.getElementById('invMonth').value;
   const dueDate=document.getElementById('invDueDate').value;
   const flats=getFlats(); const payments=getPayments();
-  let sent=0, skipped=0;
-  const subject=`JV Apartment - Monthly Maintenance Invoice - ${monthLabel(month+'-01')}`;
-  flats.forEach(f=>{
-    if(!f.email){ skipped++; return; }
+  const subjectBase=`JV Apartment - Monthly Maintenance Invoice - ${monthLabel(month+'-01')}`;
+  // Collect all recipients with dues
+  const recipients = flats.filter(f=>{
+    if(!f.email) return false;
     const paid=payments.filter(p=>p.flatId===f.id).reduce((s,p)=>s+p.amount,0);
-    const due=f.totalDue-paid; if(due<=0){ skipped++; return; }
-    const body=buildInvoiceBody(f,month,dueDate,cfg);
-    const prevOutstanding=Math.max(0,f.openingBalance-paid);
-    emailjs.send(cfg.emailjsServiceId, cfg.emailjsTemplateInvoice, {
-      to_email:     f.email,
-      to_name:      f.ownerName,
-      flat_id:      f.id,
-      month_name:   monthLabel(month+'-01'),
-      mmc_amount:   rupees(cfg.mmcAmount||500),
-      outstanding:  rupees(prevOutstanding),
-      interest:     rupees(f.interestAccrued||0),
-      other_dues:   rupees(f.otherDue||0),
-      total_due:    rupees(due),
-      due_date:     `${cfg.dueDay||5}th ${monthLabel(month+'-01')}`,
-      bank_name:    cfg.bankName,
-      account_name: cfg.societyName,
-      account_no:   cfg.accountNumber,
-      ifsc:         cfg.ifsc,
-      upi_id:       cfg.societyUpi||'jvaoa@canara',
-      admin_email:  cfg.adminEmail,
-      admin_mobile: cfg.adminMobile||'',
-      email_body:   body,
-      subject:      `${subject} - Flat ${f.id}`
-    }).then(()=>{ logComm({type:'invoice',flatId:f.id,ownerName:f.ownerName,email:f.email,subject:`${subject} - Flat ${f.id}`,status:'sent'}); })
-      .catch(()=>{ logComm({type:'invoice',flatId:f.id,ownerName:f.ownerName,email:f.email,subject:`${subject} - Flat ${f.id}`,status:'failed'}); });
-    sent++;
+    return (f.totalDue-paid)>0;
   });
-  showToast(`Invoices queued: ${sent} sent, ${skipped} skipped (no email / no dues)`,'success');
+  if(!recipients.length){ showToast('No pending invoices to send','info'); return; }
+
+  // Build a mailto with BCC for all recipients, or send one by one if too many
+  if(recipients.length <= 5){
+    // Open one email per flat (opens multiple tabs)
+    recipients.forEach(f=>{
+      const paid=payments.filter(p=>p.flatId===f.id).reduce((s,p)=>s+p.amount,0);
+      const body=buildInvoiceBody(f,month,dueDate,cfg);
+      const subj=encodeURIComponent(`${subjectBase} - Flat ${f.id}`);
+      window.open(`mailto:${f.email}?subject=${subj}&body=${encodeURIComponent(body)}`,'_blank');
+      logComm({type:'invoice',flatId:f.id,ownerName:f.ownerName,email:f.email,subject:`${subjectBase} - Flat ${f.id}`,status:'opened'});
+    });
+    showToast(`📧 Opened ${recipients.length} email drafts in your mail client.`,'success',5000);
+  } else {
+    // For large batches: open first flat, show info for rest
+    const f = recipients[0];
+    const paid=payments.filter(p=>p.flatId===f.id).reduce((s,p)=>s+p.amount,0);
+    const body=buildInvoiceBody(f,month,dueDate,cfg);
+    const subj=encodeURIComponent(`${subjectBase} - Flat ${f.id}`);
+    window.location.href=`mailto:${f.email}?subject=${subj}&body=${encodeURIComponent(body)}`;
+    logComm({type:'invoice',flatId:f.id,ownerName:f.ownerName,email:f.email,subject:`${subjectBase} - Flat ${f.id}`,status:'opened'});
+    // Log rest as pending
+    recipients.slice(1).forEach(fl=>{
+      logComm({type:'invoice',flatId:fl.id,ownerName:fl.ownerName,email:fl.email,subject:`${subjectBase} - Flat ${fl.id}`,status:'pending'});
+    });
+    showToast(`📧 Opened email for ${f.id}. ${recipients.length-1} more pending — use individual "📧" buttons from Reminders tab.`,'info',7000);
+  }
 }
 
 function renderRemindersTab(){
@@ -2742,9 +3046,9 @@ function renderRemindersTab(){
       <button class="btn btn-warning btn-sm no-print" onclick="batchReminder()">📨 Send All Reminders</button>
     </div>
     <div class="card-body">
-      <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px;font-size:12px;margin-bottom:16px;">
-        <strong>📱 WhatsApp Setup:</strong> Each owner must send "I allow callmebot to send me messages" to +34 644 62 02 65 to activate.<br/>
-        <strong>📧 Email Setup:</strong> Configure EmailJS in Settings → Email & WhatsApp Setup.
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;font-size:12px;margin-bottom:16px;">
+        <strong>💬 WhatsApp:</strong> Clicking the WhatsApp button opens your local WhatsApp app with a pre-filled reminder message. No setup required.<br/>
+        <strong>📧 Email:</strong> Clicking the Email button opens your local email client with a pre-filled reminder. No setup required.
       </div>
     </div>
     <div class="table-wrapper">
@@ -2824,19 +3128,16 @@ function quickReminder(flatId){
   const due=flat.totalDue-paid;
   if(due<=0){ showToast('No outstanding dues for '+flatId,'info'); return; }
   if(!flat.email){ showToast(`No email set for ${flatId}. Update in Settings → Owner Directory.`,'warning'); return; }
-  if(!cfg.emailjsPublicKey||!cfg.emailjsServiceId){ showToast('EmailJS not configured in Settings.','warning'); return; }
-  emailjs.init(cfg.emailjsPublicKey);
-  emailjs.send(cfg.emailjsServiceId, cfg.emailjsTemplateReminder, {
-    to_email:flat.email, to_name:flat.ownerName, flat_id:flatId,
-    outstanding:rupees(flat.totalDue), days_overdue:'', total_due:rupees(due)
-  }).then(()=>{
-    logComm({type:'reminder',flatId,ownerName:flat.ownerName,email:flat.email,subject:'Payment Reminder',status:'sent'});
-    showToast(`Reminder sent to ${flat.email}`,'success');
-  }).catch(()=>showToast('Failed to send reminder','error'));
+  const subject = encodeURIComponent(`JV Apartment – Payment Reminder – Flat ${flatId}`);
+  const body = encodeURIComponent(
+    `Dear ${flat.ownerName},\n\nThis is a friendly reminder that your outstanding maintenance dues for Flat ${flatId} at Jyostna Villa amount to ${rupees(due)}.\n\nPlease pay before the ${cfg.dueDay||5}th of this month to avoid penalty interest.\n\nBank: ${cfg.bankName}\nAccount No: ${cfg.accountNumber}\nIFSC: ${cfg.ifsc}\nUPI: ${cfg.societyUpi}\n\nRegards,\nJV Apartment Management\n${cfg.adminEmail}`
+  );
+  window.location.href = `mailto:${flat.email}?subject=${subject}&body=${body}`;
+  logComm({type:'reminder',flatId,ownerName:flat.ownerName,email:flat.email,subject:'Payment Reminder',status:'opened'});
+  showToast(`Email client opened for ${flat.email}`,'success');
 }
 
-async function sendWhatsAppReminder(flatId){
-  const cfg=getConfig();
+function sendWhatsAppReminder(flatId){
   const flats=getFlats(); const flat=flats.find(f=>f.id===flatId);
   if(!flat) return;
   const payments=getPayments().filter(p=>p.flatId===flatId);
@@ -2844,12 +3145,13 @@ async function sendWhatsAppReminder(flatId){
   const due=flat.totalDue-paid;
   const phone=flat.whatsapp||flat.mobile;
   if(!phone){ showToast('No WhatsApp/mobile number for '+flatId,'warning'); return; }
-  if(!cfg.whatsappApiKey){ showToast('WhatsApp API key not configured in Settings.','warning'); return; }
-  const msg=`Dear ${flat.ownerName}, Your maintenance due for JV Apartments (Flat ${flatId}) is ${rupees(due)}. Please pay at the earliest. Due Date: 5th of month. Ref: JV Mgmt.`;
-  const cleanPhone=phone.replace(/\D/g,''); const fullPhone=cleanPhone.startsWith('91')?cleanPhone:'91'+cleanPhone;
-  const url=`https://api.callmebot.com/whatsapp.php?phone=${fullPhone}&text=${encodeURIComponent(msg)}&apikey=${cfg.whatsappApiKey}`;
-  try{ await fetch(url,{method:'GET',mode:'no-cors'}); logComm({type:'whatsapp',flatId,ownerName:flat.ownerName,phone,subject:'WhatsApp Reminder',status:'sent'}); showToast(`WhatsApp message sent to ${phone}`,'success'); }
-  catch(e){ showToast('WhatsApp send failed','error'); }
+  const cleanPhone=phone.replace(/\D/g,'');
+  const fullPhone=cleanPhone.startsWith('91')?cleanPhone:'91'+cleanPhone;
+  const msg=`Hello Please pay your Outstanding Dues for Jyotsna Villa else the penalty interest rate will be applied and the access+ water Supply will be restricted. Dear ${flat.ownerName}, your maintenance due for Flat ${flatId} is ${rupees(due)}. Please pay before the 5th of this month. - JV Management`;
+  const url=`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
+  window.open(url,'_blank');
+  logComm({type:'whatsapp',flatId,ownerName:flat.ownerName,phone,subject:'WhatsApp Reminder',status:'opened'});
+  showToast(`WhatsApp opened for ${flat.ownerName} (${phone})`,'success');
 }
 
 function batchReminder(){
@@ -2864,14 +3166,24 @@ function sendDisputeEmail(paymentId){
   if(!p) return;
   const flat=getFlats().find(f=>f.id===p.flatId);
   if(!flat?.email){ showToast('No email for this flat','warning'); return; }
-  if(!cfg.emailjsPublicKey){ showToast('EmailJS not configured','warning'); return; }
-  emailjs.init(cfg.emailjsPublicKey);
-  emailjs.send(cfg.emailjsServiceId, cfg.emailjsTemplateDispute, {
-    to_email:flat.email, to_name:flat.ownerName, flat_id:p.flatId,
-    amount:rupees(p.amount), date:formatDate(p.date), txn_ref:p.transactionRef||'N/A',
-    reason:'Payment could not be verified against bank statement'
-  }).then(()=>{ logComm({type:'dispute',flatId:p.flatId,ownerName:p.ownerName,email:flat.email,subject:'Dispute Notice',status:'sent'}); showToast('Dispute notice sent','success'); })
-  .catch(()=>showToast('Failed to send dispute notice','error'));
+  const subject = encodeURIComponent(`Payment Dispute Notice – Flat ${p.flatId} – Jyostna Villa`);
+  const bodyText = [
+    `Dear ${flat.ownerName},`,
+    ``,
+    `We regret to inform you that your payment of ${rupees(p.amount)} dated ${formatDate(p.date)} for Flat ${p.flatId} could not be verified against our bank statement.`,
+    ``,
+    `Transaction Reference: ${p.transactionRef||'N/A'}`,
+    `Reason: Payment could not be verified against bank statement`,
+    ``,
+    `Please share the payment proof/screenshot for verification.`,
+    ``,
+    `Regards,`,
+    `JV Apartment Management`,
+    `${cfg.adminEmail}`
+  ].join('\n');
+  window.location.href = `mailto:${flat.email}?subject=${subject}&body=${encodeURIComponent(bodyText)}`;
+  logComm({type:'dispute',flatId:p.flatId,ownerName:p.ownerName,email:flat.email,subject:'Dispute Notice',status:'opened'});
+  showToast('Email client opened for dispute notice','success');
 }
 
 function resolveDispute(paymentId){
@@ -2890,7 +3202,7 @@ function renderSettings(){
   <div class="section-sub">Configure the system, manage users and data</div>
   <div class="tab-nav">
     <button class="tab-btn active" onclick="switchTab('set','society')">🏢 Society Config</button>
-    <button class="tab-btn" onclick="switchTab('set','emailSetup')">📧 Email & WhatsApp</button>
+    <button class="tab-btn" onclick="switchTab('set','emailSetup')">📂 Data Files & Comms</button>
     <button class="tab-btn" onclick="switchTab('set','users')">👥 User Management</button>
     <button class="tab-btn" onclick="switchTab('set','data')">💾 Data Management</button>
     <button class="tab-btn" onclick="switchTab('set','directory')">📒 Owner Directory</button>
@@ -2930,8 +3242,11 @@ function renderSocietyConfig(){
           <input type="text" class="form-control" id="cfgAdminMobile" value="${cfg.adminMobile||''}" placeholder="e.g. 9437XXXXXX"/></div>
         <div class="col-md-6"><label class="form-label">Society UPI ID</label>
           <input type="text" class="form-control" id="cfgUpi" value="${cfg.societyUpi||''}" placeholder="e.g. jvaoa@canara"/></div>
-        <div class="col-md-6"><label class="form-label">Google OAuth Client ID</label>
-          <input type="text" class="form-control" id="cfgGoogleId" value="${cfg.googleClientId}" placeholder="Paste your Google Client ID here"/></div>
+        <div class="col-12">
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px;font-size:12px;">
+            🔒 Google OAuth Client ID is pre-configured (managed by master admin <strong>${MASTER_ADMIN_EMAIL}</strong>).
+          </div>
+        </div>
         <div class="col-12">
           <button class="btn btn-primary" onclick="saveSocietyConfig()">💾 Save Configuration</button>
         </div>
@@ -2952,77 +3267,66 @@ function saveSocietyConfig(){
   cfg.adminEmail=document.getElementById('cfgAdminEmail').value;
   cfg.adminMobile=document.getElementById('cfgAdminMobile').value;
   cfg.societyUpi=document.getElementById('cfgUpi').value;
-  cfg.googleClientId=document.getElementById('cfgGoogleId').value;
+  cfg.googleClientId=GOOGLE_CLIENT_ID; // always enforce hardcoded client ID
   saveConfig(cfg);
   showToast('Configuration saved!','success');
 }
 
 function renderEmailSetup(){
-  const cfg=getConfig();
+  const loaded = DB.get('jv_xlsx_loaded');
+  const lastLoad = loaded.length ? new Date(loaded[0].loadedAt).toLocaleString() : 'Never';
   return `
-  <div class="card" style="max-width:600px;">
-    <div class="card-header">📧 EmailJS & WhatsApp Setup</div>
+  <div class="card" style="max-width:700px;">
+    <div class="card-header">📂 Data File Management (XLSX)</div>
     <div class="card-body">
       <div style="background:#dbeafe;border:1px solid #93c5fd;border-radius:8px;padding:12px;font-size:12px;margin-bottom:16px;">
-        <strong>📌 EmailJS Setup:</strong><br/>
-        1. Go to <a href="https://www.emailjs.com" target="_blank">emailjs.com</a> → Create free account<br/>
-        2. Add Email Service → Connect Gmail via OAuth → Get Service ID<br/>
-        3. Create 4 templates (receipt, dispute, invoice, reminder)<br/>
-        4. Get Public Key from Account → API Keys
+        <strong>ℹ️ Auto-Load:</strong> On login, XLSX files are fetched automatically when served via HTTP.<br/>
+        <strong>Manual Load:</strong> Upload individual files below when running locally (file:// protocol).<br/>
+        Last auto-load: <strong>${lastLoad}</strong>
       </div>
-      <div class="row g-3">
-        <div class="col-12"><label class="form-label">EmailJS Service ID</label>
-          <input type="text" class="form-control" id="cfgEjsService" value="${cfg.emailjsServiceId}" placeholder="service_xxxxxxx"/></div>
-        <div class="col-12"><label class="form-label">EmailJS Public Key</label>
-          <input type="text" class="form-control" id="cfgEjsKey" value="${cfg.emailjsPublicKey}" placeholder="xxxxxxxxxxx"/></div>
-        <div class="col-md-6"><label class="form-label">Receipt Template ID</label>
-          <input type="text" class="form-control" id="cfgTplRcpt" value="${cfg.emailjsTemplateReceipt}" placeholder="receipt_template"/></div>
-        <div class="col-md-6"><label class="form-label">Dispute Template ID</label>
-          <input type="text" class="form-control" id="cfgTplDisp" value="${cfg.emailjsTemplateDispute}" placeholder="dispute_template"/></div>
-        <div class="col-md-6"><label class="form-label">Invoice Template ID</label>
-          <input type="text" class="form-control" id="cfgTplInv" value="${cfg.emailjsTemplateInvoice}" placeholder="invoice_template"/></div>
-        <div class="col-md-6"><label class="form-label">Reminder Template ID</label>
-          <input type="text" class="form-control" id="cfgTplRem" value="${cfg.emailjsTemplateReminder}" placeholder="reminder_template"/></div>
-        <div class="col-12"><hr/><label class="form-label">CallMeBot WhatsApp API Key</label>
-          <input type="text" class="form-control" id="cfgWaKey" value="${cfg.whatsappApiKey}" placeholder="Your CallMeBot API key"/>
-          <small style="color:var(--muted);">Get it by sending "I allow callmebot to send me messages" to +34 644 62 02 65 on WhatsApp</small></div>
-        <div class="col-12">
-          <button class="btn btn-primary" onclick="saveEmailConfig()">💾 Save</button>
-          <button class="btn btn-outline" style="margin-left:8px;" onclick="testEmail()">📧 Test Email</button>
-          <button class="btn btn-outline" style="margin-left:8px;" onclick="testWhatsApp()">📱 Test WhatsApp</button>
-        </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+        <button class="btn btn-primary" onclick="manualLoadXlsxFiles()">🔄 Reload All XLSX from Server</button>
+        <button class="btn btn-success" onclick="resetXlsxLoadFlag()">↺ Reset Auto-Load Flag</button>
+      </div>
+      <hr/>
+      <h6 style="font-weight:600;margin-bottom:12px;">Manual Individual File Upload</h6>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${XLSX_FILES.map((f,i)=>`
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px;">
+          <div style="font-size:12px;font-weight:600;margin-bottom:6px;">${f.name} <span style="color:var(--muted);font-weight:400;">(${f.type}${f.block?' — Block '+f.block:''})</span></div>
+          <input type="file" class="form-control" accept=".xlsx,.xls" onchange="handleManualXlsxUpload(this, XLSX_FILES[${i}])"/>
+        </div>`).join('')}
+      </div>
+    </div>
+  </div>
+  <div class="card" style="max-width:700px;margin-top:16px;">
+    <div class="card-header">📧 Email & 💬 WhatsApp Info</div>
+    <div class="card-body">
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;font-size:12px;margin-bottom:12px;">
+        <strong>📧 Email</strong> uses your local email application (Gmail / Outlook / Mail). Clicking any 📧 button opens a pre-filled draft in your default mail client. No 3rd-party service required.
+      </div>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;font-size:12px;">
+        <strong>💬 WhatsApp</strong> uses <code>wa.me</code> links to open WhatsApp on your device. Clicking any WhatsApp button opens the chat directly in your WhatsApp app or WhatsApp Web. No API key required.
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="testEmailClient()">📧 Test Email Client</button>
+        <button class="btn btn-success btn-sm" onclick="sendWhatsAppReminder('B-304')">💬 Test WhatsApp (B-304)</button>
       </div>
     </div>
   </div>`;
 }
 
-function saveEmailConfig(){
-  const cfg=getConfig();
-  cfg.emailjsServiceId=document.getElementById('cfgEjsService').value;
-  cfg.emailjsPublicKey=document.getElementById('cfgEjsKey').value;
-  cfg.emailjsTemplateReceipt=document.getElementById('cfgTplRcpt').value;
-  cfg.emailjsTemplateDispute=document.getElementById('cfgTplDisp').value;
-  cfg.emailjsTemplateInvoice=document.getElementById('cfgTplInv').value;
-  cfg.emailjsTemplateReminder=document.getElementById('cfgTplRem').value;
-  cfg.whatsappApiKey=document.getElementById('cfgWaKey').value;
-  saveConfig(cfg); showToast('Email & WhatsApp config saved!','success');
+function resetXlsxLoadFlag(){
+  DB.set('jv_xlsx_loaded',[]);
+  showToast('Auto-load flag reset. XLSX will be reloaded on next login.','info');
 }
 
-function testEmail(){
+function testEmailClient(){
   const cfg=getConfig();
-  if(!cfg.emailjsPublicKey||!cfg.emailjsServiceId){ showToast('Configure EmailJS first','error'); return; }
-  emailjs.init(cfg.emailjsPublicKey);
-  emailjs.send(cfg.emailjsServiceId, cfg.emailjsTemplateReminder,{
-    to_email:cfg.adminEmail, to_name:'Admin', flat_id:'TEST',
-    outstanding:'₹500', days_overdue:'0', total_due:'₹500'
-  }).then(()=>showToast('Test email sent to '+cfg.adminEmail,'success'))
-  .catch(e=>showToast('Email test failed: '+e.text,'error'));
-}
-
-async function testWhatsApp(){
-  const cfg=getConfig();
-  if(!cfg.whatsappApiKey||!cfg.adminEmail){ showToast('Configure WhatsApp API key first','error'); return; }
-  await sendWhatsAppReminder('B-304');
+  const subject=encodeURIComponent('JV Apartment – Test Email');
+  const body=encodeURIComponent('This is a test email from JV Apartment Manager.');
+  window.location.href=`mailto:${cfg.adminEmail}?subject=${subject}&body=${body}`;
+  showToast('Email client opened for test','success');
 }
 
 function renderUserManagement(){
@@ -3033,22 +3337,29 @@ function renderUserManagement(){
     <div class="card-header">👥 User Management
       <button class="btn btn-primary btn-sm" onclick="showAddUserModal()">+ Add User</button>
     </div>
-    <div class="table-wrapper">
+    <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;font-size:12px;margin:12px 20px 0;">
+      <strong>Roles:</strong> Admin (full access) | Superuser (view all, no export) | Treasurer (payments+reports) | Owner (own flat only)<br/>
+      <span style="color:var(--danger);">🔒 ${MASTER_ADMIN_EMAIL} is the master admin and cannot be modified.</span>
+    </div>
+    <div class="table-wrapper" style="margin-top:12px;">
       <table class="jv-table">
         <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Flat</th><th>Last Login</th><th>Actions</th></tr></thead>
         <tbody>
-          ${Object.entries(roles).map(([email,u])=>`<tr>
-            <td style="font-size:11px;">${email}</td>
+          ${Object.entries(roles).map(([email,u])=>`<tr ${email===MASTER_ADMIN_EMAIL?'style="background:#fef9c3;"':''}>
+            <td style="font-size:11px;">${email}${email===MASTER_ADMIN_EMAIL?' 👑':''}</td>
             <td>${u.name||'—'}</td>
-            <td><select class="form-select form-select-sm" style="width:auto;" onchange="updateUserRole('${email}',this.value)">
-              ${['admin','treasurer','owner'].map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${r}</option>`).join('')}
-            </select></td>
-            <td><select class="form-select form-select-sm" style="width:auto;" onchange="updateUserFlat('${email}',this.value)">
+            <td>${email===MASTER_ADMIN_EMAIL?'<span class="badge-matched">Admin (Master)</span>':
+              `<select class="form-select form-select-sm" style="width:auto;" onchange="updateUserRole('${email}',this.value)">
+              ${['admin','superuser','treasurer','owner'].map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${r}</option>`).join('')}
+            </select>`}</td>
+            <td>${email===MASTER_ADMIN_EMAIL?'B-304':
+              `<select class="form-select form-select-sm" style="width:auto;" onchange="updateUserFlat('${email}',this.value)">
               <option value="">—</option>
               ${flats.map(f=>`<option value="${f.id}" ${u.flatId===f.id?'selected':''}>${f.id}</option>`).join('')}
-            </select></td>
+            </select>`}</td>
             <td style="font-size:11px;">${u.lastLogin?formatDate(u.lastLogin.split('T')[0]):'Never'}</td>
-            <td><button class="btn btn-danger btn-sm" onclick="removeUser('${email}')">🗑</button></td>
+            <td>${email===MASTER_ADMIN_EMAIL?'<span style="color:var(--muted);font-size:11px;">Protected</span>':
+              `<button class="btn btn-danger btn-sm" onclick="removeUser('${email}')">🗑</button>`}</td>
           </tr>`).join('')||'<tr><td colspan="6" style="text-align:center;padding:20px;">No users yet.</td></tr>'}
         </tbody>
       </table>
@@ -3056,21 +3367,33 @@ function renderUserManagement(){
   </div>`;
 }
 
-function updateUserRole(email,role){ const r=getRoles(); r[email]={...r[email],role}; saveRoles(r); showToast('Role updated','success'); }
-function updateUserFlat(email,flatId){ const r=getRoles(); r[email]={...r[email],flatId}; saveRoles(r); showToast('Flat assignment updated','success'); }
-function removeUser(email){ if(!confirm('Remove user '+email+'?')) return; const r=getRoles(); delete r[email]; saveRoles(r); showToast('User removed','warning'); document.getElementById('set-users').innerHTML=renderUserManagement(); }
+function updateUserRole(email,role){
+  if(email===MASTER_ADMIN_EMAIL){ showToast('Cannot modify master admin role','error'); return; }
+  const r=getRoles(); r[email]={...r[email],role}; saveRoles(r); showToast('Role updated','success');
+}
+function updateUserFlat(email,flatId){
+  if(email===MASTER_ADMIN_EMAIL){ showToast('Cannot modify master admin','error'); return; }
+  const r=getRoles(); r[email]={...r[email],flatId}; saveRoles(r); showToast('Flat assignment updated','success');
+}
+function removeUser(email){
+  if(email===MASTER_ADMIN_EMAIL){ showToast('Cannot remove master admin','error'); return; }
+  if(!confirm('Remove user '+email+'?')) return;
+  const r=getRoles(); delete r[email]; saveRoles(r); showToast('User removed','warning');
+  document.getElementById('set-users').innerHTML=renderUserManagement();
+}
 
 function showAddUserModal(){
   const flats=getFlats();
   openModal('Add New User',`
   <div class="row g-3">
-    <div class="col-12"><label class="form-label">Email Address</label>
+    <div class="col-12"><label class="form-label">Email Address (must be a Google account)</label>
       <input type="email" class="form-control" id="newUserEmail" placeholder="user@gmail.com"/></div>
     <div class="col-md-6"><label class="form-label">Name</label>
       <input type="text" class="form-control" id="newUserName" placeholder="Full name"/></div>
     <div class="col-md-6"><label class="form-label">Role</label>
       <select class="form-select" id="newUserRole">
-        <option value="owner">Owner</option>
+        <option value="owner">Owner (own flat only)</option>
+        <option value="superuser">Superuser (view all, no export)</option>
         <option value="treasurer">Treasurer</option>
         <option value="admin">Admin</option>
       </select></div>
@@ -3280,7 +3603,7 @@ window.addEventListener('DOMContentLoaded', ()=>{
     }
   }catch(e){}
 
-  // Try Google auth
+  // Init Google auth (mandatory — no demo login)
   initGoogleAuth();
 });
 </script>
